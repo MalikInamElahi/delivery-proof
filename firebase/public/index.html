@@ -95,7 +95,13 @@ var APP_SERVER = 'https://script.google.com/macros/s/AKfycbwv-U47eXAz4PD6t9mGeOI
 
   var cached = null;
   try { cached = localStorage.getItem(KEY); } catch (e) {}
-  if (cached) show(cached);   // opens at once, even with no signal; the newest version is fetched for next time
+  // Replace this small page only once it has fully loaded: writing the app in
+  // while the page is still loading would mix the two pages together.
+  function whenReady(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(fn, 0); });
+    else setTimeout(fn, 0);
+  }
+  if (cached) whenReady(function () { show(cached); });   // opens at once, even with no signal
   else load();
 })();
 </script>
