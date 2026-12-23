@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ed1c24">
 <title>Delivery Proof</title>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <style>
   body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; box-sizing:border-box; text-align:center;
          background:#ed1c24; color:#fff; font:600 18px/1.4 system-ui, -apple-system, Roboto, Arial, sans-serif; }
@@ -51,16 +53,22 @@ var APP_SERVER = 'https://script.google.com/macros/s/AKfycbwv-U47eXAz4PD6t9mGeOI
     window.APP_SERVER = SERVER;
     window.google = { script: { run: runner(null, null, undefined) } };
     window.appPageCall = call;
-    // Fetch the newest app in the background; it opens next time.
+    // Check for a newer app in the background; it opens next time. Only a
+    // changed app is downloaded.
     setTimeout(function () {
-      call('appPage', [branch]).then(function (html) {
-        try { localStorage.setItem(KEY, html); } catch (e) {}
+      var have = '';
+      try { have = localStorage.getItem(KEY + ':hash') || ''; } catch (e) {}
+      call('appPage', [branch, have]).then(function (r) {
+        if (!r || r.same || typeof r.html !== 'string') return;
+        try { localStorage.setItem(KEY, r.html); localStorage.setItem(KEY + ':hash', r.hash || ''); } catch (e) {}
       }, function () {});
-    }, 8000);
+    }, 6000);
   }
 
   function show(html) {
-    var inject = '<title>Delivery Proof</title><meta name="theme-color" content="#ed1c24"><script>(' + bridge.toString() + ')('
+    var inject = '<title>Delivery Proof</title><meta name="theme-color" content="#ed1c24">'
+      + '<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>'
+      + '<script>(' + bridge.toString() + ')('
       + JSON.stringify(SERVER) + ',' + JSON.stringify(KEY) + ',' + JSON.stringify(branch) + ');<\/script>';
     html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
     document.open(); document.write(html); document.close();
@@ -78,7 +86,7 @@ var APP_SERVER = 'https://script.google.com/macros/s/AKfycbwv-U47eXAz4PD6t9mGeOI
       .then(function (r) { return r.json(); })
       .then(function (o) {
         if (!o || !o.ok || typeof o.result !== 'string') throw new Error((o && o.error) || 'no app page');
-        try { localStorage.setItem(KEY, o.result); } catch (e) {}
+        try { localStorage.setItem(KEY, o.result); localStorage.removeItem(KEY + ':hash'); } catch (e) {}
         show(o.result);
       })
       .catch(function (err) { msg('Could not reach the app. Check the internet connection. (' + err.message + ')', true); });
