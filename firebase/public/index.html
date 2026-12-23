@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ed1c24">
+<title>Delivery Proof</title>
+<style>
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; box-sizing:border-box; text-align:center;
+         background:#ed1c24; color:#fff; font:600 18px/1.4 system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  button { margin-top:18px; padding:14px 22px; border:0; border-radius:14px; background:#ffff01; color:#121416; font:800 17px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div><div id="msg">Opening…</div><button id="retry" hidden>Try again</button></div>
+<script>
+// ================================================================
+// The ONE line to change: your Apps Script Web app link (ends in /exec).
+var APP_SERVER = 'https://script.google.com/macros/s/AKfycbwv-U47eXAz4PD6t9mGeOI5to4-WFFDvolfU8ETTr6FZttxANmOYvFB0BL3uBQqgjrf/exec';
+// ================================================================
+//
+// This small page is uploaded once and never needs changing. It opens the
+// app from Apps Script, so app updates only need a New version deploy there.
+// Google does not allow the camera inside its own pages; here it is allowed.
+
+(function () {
+  var SERVER = String(APP_SERVER).trim();
+  var branch = new URLSearchParams(location.search).get('branch') || '';
+  var KEY = 'dp_appPage:' + branch;
+
+  // Runs inside the app page: google.script.run sends requests to Apps Script.
+  function bridge(SERVER, KEY, branch) {
+    function call(fn, args) {
+      return fetch(SERVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+        .then(function (r) { if (!r.ok) throw new Error('Google server error ' + r.status); return r.json(); },
+              function () { throw new Error('Network problem: server error, could not reach Google. Check the internet connection.'); })
+        .then(function (o) { if (!o || !o.ok) throw new Error((o && o.error) || 'Google server error'); return o.result; });
+    }
+    function runner(ok, fail, user) {
+      return new Proxy({}, { get: function (_, k) {
+        if (typeof k !== 'string' || k === 'then') return undefined;
+        if (k === 'withSuccessHandler') return function (f) { return runner(f, fail, user); };
+        if (k === 'withFailureHandler') return function (f) { return runner(ok, f, user); };
+        if (k === 'withUserObject') return function (u) { return runner(ok, fail, u); };
+        return function () {
+          call(k, Array.prototype.slice.call(arguments)).then(
+            function (r) { if (ok) ok(r, user); }, function (e) { if (fail) fail(e, user); });
+        };
+      } });
+    }
+    window.APP_SERVER = SERVER;
+    window.google = { script: { run: runner(null, null, undefined) } };
+    window.appPageCall = call;
+    // Fetch the newest app in the background; it opens next time.
+    setTimeout(function () {
+      call('appPage', [branch]).then(function (html) {
+        try { localStorage.setItem(KEY, html); } catch (e) {}
+      }, function () {});
+    }, 8000);
+  }
+
+  function show(html) {
+    var inject = '<title>Delivery Proof</title><meta name="theme-color" content="#ed1c24"><script>(' + bridge.toString() + ')('
+      + JSON.stringify(SERVER) + ',' + JSON.stringify(KEY) + ',' + JSON.stringify(branch) + ');<\/script>';
+    html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
+    document.open(); document.write(html); document.close();
+  }
+
+  function msg(text, retry) { document.getElementById('msg').textContent = text; document.getElementById('retry').hidden = !retry; }
+
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(SERVER)) {
+    msg('Setup needed: put the Apps Script Web app link (ending in /exec) into this page.'); return;
+  }
+
+  function load() {
+    msg('Opening…');
+    fetch(SERVER, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'appPage', args: [branch] }) })
+      .then(function (r) { return r.json(); })
+      .then(function (o) {
+        if (!o || !o.ok || typeof o.result !== 'string') throw new Error((o && o.error) || 'no app page');
+        try { localStorage.setItem(KEY, o.result); } catch (e) {}
+        show(o.result);
+      })
+      .catch(function (err) { msg('Could not reach the app. Check the internet connection. (' + err.message + ')', true); });
+  }
+  document.getElementById('retry').onclick = load;
+
+  var cached = null;
+  try { cached = localStorage.getItem(KEY); } catch (e) {}
+  if (cached) show(cached);   // opens at once, even with no signal; the newest version is fetched for next time
+  else load();
+})();
+</script>
+</body>
+</html>
